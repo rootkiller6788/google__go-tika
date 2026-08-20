@@ -95,7 +95,10 @@ func main() {
 		log.Fatal("no URL specified: set serverURL, serverJAR and/or downloadVersion")
 	}
 
-	var cancel func()
+	// stop stops the Tika server started below if one was started, and is a
+	// no-op otherwise. log.Fatalf exits via os.Exit, which does not run
+	// deferred functions, so server shutdown must be explicit on error paths.
+	stop := func() {}
 	if *serverJAR != "" {
 		s, err := tika.NewServer(*serverJAR, "")
 		if err != nil {
@@ -107,6 +110,7 @@ func main() {
 			log.Fatalf("could not start server: %v", err)
 		}
 		defer s.Stop()
+		stop = func() { s.Stop() }
 
 		*serverURL = s.URL()
 	}
@@ -117,13 +121,13 @@ func main() {
 	switch action {
 	case parse, detect, language, meta:
 		if *filename == "" {
-			cancel()
+			stop()
 			log.Fatalf("error: you must provide an input filename")
 		}
 		var err error
 		file, err = os.Open(*filename)
 		if err != nil {
-			cancel()
+			stop()
 			log.Fatalf("error opening file: %v", err)
 		}
 	}
@@ -131,7 +135,7 @@ func main() {
 	c := tika.NewClient(nil, *serverURL)
 	b, err := process(c, action, file)
 	if err != nil {
-		cancel()
+		stop()
 		log.Fatalf("tika error: %v", err)
 	}
 	fmt.Println(b)
